@@ -1,0 +1,10 @@
+.board {
+  display: grid;
+  gap: 8px;
+  max-width: min(400px, 90vw);
+  margin: 0 auto;
+}
+
+.board[style*="--size: 4"] {
+  max-width: min(450px, 95vw);
+}

@@ -1,0 +1,35 @@
+:root {
+  --bg-dark: #0f0f14;
+  --bg-card: #1a1a24;
+  --accent: #00d4aa;
+  --accent-dim: #00a88a;
+  --x-color: #ff6b6b;
+  --o-color: #4ecdc4;
+  --text: #e8e8ed;
+  --text-muted: #8b8b9a;
+  --border: #2a2a3a;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Outfit', sans-serif;
+  background: var(--bg-dark);
+  color: var(--text);
+  min-height: 100vh;
+  background-image: 
+    radial-gradient(ellipse at 20% 20%, rgba(0, 212, 170, 0.08) 0%, transparent 50%),
+    radial-gradient(ellipse at 80% 80%, rgba(78, 205, 196, 0.06) 0%, transparent 50%);
+}
+
+#root {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+}

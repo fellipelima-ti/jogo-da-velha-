@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jogo da Velha</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0f0f14;
+      color: #e8e8ed;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+    }
+    .app { max-width: 500px; width: 100%; }
+    h1 {
+      text-align: center;
+      margin-bottom: 2rem;
+      font-size: 2.5rem;
+      background: linear-gradient(135deg, #00d4aa, #4ecdc4);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .main {
+      background: #1a1a24;
+      border: 1px solid #2a2a3a;
+      border-radius: 16px;
+      padding: 2rem;
+    }
+    .status { text-align: center; margin-bottom: 1.25rem; font-size: 1.25rem; color: #8b8b9a; }
+    .status.winner { color: #00d4aa; font-size: 1.5rem; }
+    .options { display: flex; gap: 1.5rem; justify-content: center; margin-bottom: 1rem; flex-wrap: wrap; }
+    .options label { display: flex; align-items: center; gap: 0.5rem; color: #8b8b9a; }
+    .options select {
+      padding: 0.4rem 0.75rem;
+      border-radius: 6px;
+      border: 1px solid #2a2a3a;
+      background: #1a1a24;
+      color: #e8e8ed;
+      font-family: inherit;
+    }
+    .btn-restart {
+      display: block;
+      margin: 0 auto 1.5rem;
+      padding: 0.75rem 1.5rem;
+      font-size: 1rem;
+      font-weight: 600;
+      font-family: inherit;
+      background: linear-gradient(135deg, #00d4aa, #00a88a);
+      color: #0f0f14;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .btn-restart:hover { opacity: 0.9; }
+    .board {
+      display: grid;
+      gap: 8px;
+      max-width: 300px;
+      margin: 0 auto;
+    }
+    .cell {
+      aspect-ratio: 1;
+      border: 2px solid #2a2a3a;
+      background: #1a1a24;
+      color: #e8e8ed;
+      font-size: 2.5rem;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      border-radius: 8px;
+      transition: all 0.2s;
+    }
+    .cell:hover:not(:disabled) {
+      background: rgba(0, 212, 170, 0.1);
+      border-color: #00d4aa;
+    }
+    .cell:disabled { cursor: default; }
+    .cell.x { color: #ff6b6b; }
+    .cell.o { color: #4ecdc4; }
+    .cell.win { background: rgba(0, 212, 170, 0.15); border-color: #00d4aa; }
+    .history-btn {
+      position: fixed;
+      bottom: 1.5rem;
+      right: 1.5rem;
+      padding: 0.6rem 1rem;
+      font-family: inherit;
+      background: #1a1a24;
+      color: #8b8b9a;
+      border: 1px solid #2a2a3a;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .history-btn:hover { color: #00d4aa; border-color: #00d4aa; }
+    .history-panel {
+      position: fixed;
+      bottom: 60px;
+      right: 20px;
+      width: 280px;
+      max-height: 300px;
+      overflow: auto;
+      background: #1a1a24;
+      border: 1px solid #2a2a3a;
+      border-radius: 12px;
+      padding: 8px;
+      display: none;
+    }
+    .history-panel.open { display: block; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>Jogo da Velha</h1>
+    <div class="main">
+      <div id="status" class="status">Vez de: X</div>
+      <div class="options">
+        <label>
+          Tabuleiro:
+          <select id="sizeSelect">
+            <option value="3">3×3</option>
+            <option value="4">4×4</option>
+          </select>
+        </label>
+        <label>
+          vs IA
+          <input type="checkbox" id="vsAI">
+        </label>
+      </div>
+      <button class="btn-restart" id="restartBtn">Nova partida</button>
+      <div id="board" class="board"></div>
+    </div>
+    <button class="history-btn" id="historyBtn">Histórico (0)</button>
+    <div id="historyPanel" class="history-panel"></div>
+  </div>
+
+  <script>
+    let board = [];
+    let size = 3;
+    let turn = 'X';
+    let vsAI = false;
+    let gameOver = false;
+    let matches = [];
+
+    function loadMatches() {
+      try {
+        const d = localStorage.getItem('jogo-history');
+        matches = d ? JSON.parse(d) : [];
+      } catch { matches = []; }
+    }
+
+    function saveMatches() {
+      try {
+        localStorage.setItem('jogo-history', JSON.stringify(matches.slice(-50)));
+      } catch {}
+    }
+
+    function checkWinner(b, s) {
+      for (let i = 0; i < s; i++) {
+        const row = b.slice(i * s, (i + 1) * s);
+        if (row[0] && row.every(c => c === row[0])) return row[0];
+      }
+      for (let i = 0; i < s; i++) {
+        const col = [];
+        for (let j = 0; j < s; j++) col.push(b[j * s + i]);
+        if (col[0] && col.every(c => c === col[0])) return col[0];
+      }
+      const d1 = [], d2 = [];
+      for (let i = 0; i < s; i++) {
+        d1.push(b[i * s + i]);
+        d2.push(b[i * s + (s - 1 - i)]);
+      }
+      if (d1[0] && d1.every(c => c === d1[0])) return d1[0];
+      if (d2[0] && d2.every(c => c === d2[0])) return d2[0];
+      return null;
+    }
+
+    function getWinningLine(b, s) {
+      for (let i = 0; i < s; i++) {
+        const row = Array.from({ length: s }, (_, j) => i * s + j);
+        if (b[row[0]] && row.every(idx => b[idx] === b[row[0]])) return row;
+      }
+      for (let i = 0; i < s; i++) {
+        const col = Array.from({ length: s }, (_, j) => j * s + i);
+        if (b[col[0]] && col.every(idx => b[idx] === b[col[0]])) return col;
+      }
+      const d1 = Array.from({ length: s }, (_, i) => i * s + i);
+      if (b[d1[0]] && d1.every(idx => b[idx] === b[d1[0]])) return d1;
+      const d2 = Array.from({ length: s }, (_, i) => i * s + (s - 1 - i));
+      if (b[d2[0]] && d2.every(idx => b[idx] === b[d2[0]])) return d2;
+      return null;
+    }
+
+    function getBestMove(b, s, player) {
+      const opp = player === 'X' ? 'O' : 'X';
+      function minimax(bd, d, max, a, be) {
+        a = a || -Infinity;
+        be = be || Infinity;
+        const w = checkWinner(bd, s);
+        if (w === player) return 10 - d;
+        if (w === opp) return d - 10;
+        if (bd.every(c => c)) return 0;
+        if (s === 4 && d > 6) return 0;
+        const empty = bd.map((c, i) => c ? null : i).filter(x => x !== null);
+        if (max) {
+          let m = -Infinity;
+          for (const i of empty) {
+            const nb = bd.slice();
+            nb[i] = player;
+            m = Math.max(m, minimax(nb, d + 1, false, a, be));
+            a = Math.max(a, m);
+            if (be <= a) break;
+          }
+          return m;
+        } else {
+          let m = Infinity;
+          for (const i of empty) {
+            const nb = bd.slice();
+            nb[i] = opp;
+            m = Math.min(m, minimax(nb, d + 1, true, a, be));
+            be = Math.min(be, m);
+            if (be <= a) break;
+          }
+          return m;
+        }
+      }
+      const empty = board.map((c, i) => c ? null : i).filter(x => x !== null);
+      let best = -Infinity, move = empty[0];
+      for (const i of empty) {
+        const nb = b.slice();
+        nb[i] = player;
+        const score = minimax(nb, 0, false);
+        if (score > best) { best = score; move = i; }
+      }
+      return move;
+    }
+
+    function init() {
+      board = Array(size * size).fill(null);
+      turn = 'X';
+      gameOver = false;
+      matchAdded = false;
+      render();
+    }
+
+    function render() {
+      const boardEl = document.getElementById('board');
+      const statusEl = document.getElementById('status');
+      const winner = checkWinner(board, size);
+      const draw = !winner && board.every(c => c);
+      const winLine = getWinningLine(board, size);
+
+      boardEl.style.gridTemplateColumns = 'repeat(' + size + ', 1fr)';
+      boardEl.style.maxWidth = size === 4 ? '350px' : '300px';
+      boardEl.innerHTML = '';
+
+      for (let i = 0; i < board.length; i++) {
+        const btn = document.createElement('button');
+        btn.className = 'cell' + (board[i] ? ' ' + board[i].toLowerCase() : '') + (winLine && winLine.includes(i) ? ' win' : '');
+        btn.textContent = board[i] || '';
+        btn.disabled = !!board[i] || !!winner || draw;
+        btn.onclick = () => cellClick(i);
+        boardEl.appendChild(btn);
+      }
+
+      if (winner) {
+        statusEl.textContent = 'Vencedor: ' + winner;
+        statusEl.className = 'status winner';
+        gameOver = true;
+        addMatch(winner ? (vsAI ? (winner === 'X' ? 'win' : 'loss') : 'win') : 'draw', winner);
+      } else if (draw) {
+        statusEl.textContent = 'Empate!';
+        statusEl.className = 'status';
+        gameOver = true;
+        addMatch('draw', null);
+      } else {
+        statusEl.textContent = 'Vez de: ' + turn;
+        statusEl.className = 'status';
+      }
+
+      document.getElementById('historyBtn').textContent = 'Histórico (' + matches.length + ')';
+      document.getElementById('sizeSelect').disabled = gameOver;
+      document.getElementById('vsAI').disabled = gameOver;
+    }
+
+    let matchAdded = false;
+    function addMatch(result, winner) {
+      if (matchAdded) return;
+      matchAdded = true;
+      matches.push({
+        boardSize: size,
+        vsAI: vsAI,
+        result: result,
+        winner: winner,
+        date: new Date().toISOString()
+      });
+      saveMatches();
+    }
+
+    function cellClick(i) {
+      if (board[i] || gameOver) return;
+      board[i] = turn;
+      turn = turn === 'X' ? 'O' : 'X';
+      render();
+
+      if (vsAI && turn === 'O' && !gameOver) {
+        setTimeout(() => {
+          const move = getBestMove(board, size, 'O');
+          board[move] = 'O';
+          turn = 'X';
+          render();
+        }, 400);
+      }
+    }
+
+    document.getElementById('restartBtn').onclick = init;
+    document.getElementById('sizeSelect').onchange = function() {
+      size = parseInt(this.value);
+      init();
+    };
+    document.getElementById('vsAI').onchange = function() {
+      vsAI = this.checked;
+      init();
+    };
+    document.getElementById('historyBtn').onclick = function() {
+      const panel = document.getElementById('historyPanel');
+      panel.classList.toggle('open');
+      panel.innerHTML = matches.length === 0
+        ? '<p style="padding:16px;color:#8b8b9a;text-align:center">Nenhuma partida</p>'
+        : matches.slice().reverse().map(m =>
+            '<div style="padding:8px 12px;font-size:14px;border-bottom:1px solid #2a2a3a">' +
+            m.boardSize + '×' + m.boardSize + ' — ' +
+            (m.result === 'win' ? 'Vitória ' + m.winner : m.result === 'draw' ? 'Empate' : 'Derrota') +
+            (m.vsAI ? ' (vs IA)' : '') + '</div>'
+          ).join('');
+    };
+
+    loadMatches();
+    init();
+  </script>
+</body>
+</html>

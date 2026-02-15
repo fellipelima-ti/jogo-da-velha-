@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jogo da Velha</title>
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Outfit', sans-serif;
+      background: #0f0f14;
+      color: #e8e8ed;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+    }
+    .app { max-width: 500px; width: 100%; }
+    h1 {
+      text-align: center;
+      margin-bottom: 2rem;
+      font-size: 2.5rem;
+      background: linear-gradient(135deg, #00d4aa, #4ecdc4);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .main {
+      background: #1a1a24;
+      border: 1px solid #2a2a3a;
+      border-radius: 16px;
+      padding: 2rem;
+    }
+    .status {
+      text-align: center;
+      margin-bottom: 1.25rem;
+      font-size: 1.25rem;
+      color: #8b8b9a;
+    }
+    .status.winner { color: #00d4aa; font-size: 1.5rem; }
+    .options {
+      display: flex;
+      gap: 1.5rem;
+      justify-content: center;
+      margin-bottom: 1rem;
+      flex-wrap: wrap;
+    }
+    .options label { display: flex; align-items: center; gap: 0.5rem; color: #8b8b9a; }
+    .options select {
+      padding: 0.4rem 0.75rem;
+      border-radius: 6px;
+      border: 1px solid #2a2a3a;
+      background: #1a1a24;
+      color: #e8e8ed;
+      font-family: inherit;
+    }
+    .btn-restart {
+      display: block;
+      margin: 0 auto 1.5rem;
+      padding: 0.75rem 1.5rem;
+      font-size: 1rem;
+      font-weight: 600;
+      font-family: inherit;
+      background: linear-gradient(135deg, #00d4aa, #00a88a);
+      color: #0f0f14;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .btn-restart:hover { opacity: 0.9; }
+    .board {
+      display: grid;
+      gap: 8px;
+      max-width: 300px;
+      margin: 0 auto;
+    }
+    .board.size4 { max-width: 350px; grid-template-columns: repeat(4, 1fr); }
+    .board.size3 { grid-template-columns: repeat(3, 1fr); }
+    .cell {
+      aspect-ratio: 1;
+      border: 2px solid #2a2a3a;
+      background: #1a1a24;
+      color: #e8e8ed;
+      font-size: 2.5rem;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      border-radius: 8px;
+      transition: all 0.2s;
+    }
+    .cell:hover:not(:disabled) {
+      background: rgba(0, 212, 170, 0.1);
+      border-color: #00d4aa;
+    }
+    .cell:disabled { cursor: default; }
+    .cell.x { color: #ff6b6b; }
+    .cell.o { color: #4ecdc4; }
+    .cell.win { background: rgba(0, 212, 170, 0.15); border-color: #00d4aa; }
+    .history-btn {
+      position: fixed;
+      bottom: 1.5rem;
+      right: 1.5rem;
+      padding: 0.6rem 1rem;
+      font-family: inherit;
+      background: #1a1a24;
+      color: #8b8b9a;
+      border: 1px solid #2a2a3a;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .history-btn:hover { color: #00d4aa; border-color: #00d4aa; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState, useEffect, useCallback, useRef } = React;
+
+    function checkWinner(board, size) {
+      const lines = [];
+      for (let i = 0; i < size; i++) {
+        lines.push(board.slice(i * size, (i + 1) * size));
+      }
+      for (let i = 0; i < size; i++) {
+        const col = [];
+        for (let j = 0; j < size; j++) col.push(board[j * size + i]);
+        lines.push(col);
+      }
+      const d1 = [], d2 = [];
+      for (let i = 0; i < size; i++) {
+        d1.push(board[i * size + i]);
+        d2.push(board[i * size + (size - 1 - i)]);
+      }
+      lines.push(d1, d2);
+      for (const line of lines) {
+        const first = line[0];
+        if (first && line.every(c => c === first)) return first;
+      }
+      return null;
+    }
+
+    function getWinningLine(board, size) {
+      const lines = [];
+      for (let i = 0; i < size; i++)
+        lines.push(Array.from({ length: size }, (_, j) => i * size + j));
+      for (let i = 0; i < size; i++)
+        lines.push(Array.from({ length: size }, (_, j) => j * size + i));
+      lines.push(Array.from({ length: size }, (_, i) => i * size + i));
+      lines.push(Array.from({ length: size }, (_, i) => i * size + (size - 1 - i)));
+      for (const line of lines) {
+        const first = board[line[0]];
+        if (first && line.every(idx => board[idx] === first)) return line;
+      }
+      return null;
+    }
+
+    function getBestMove(board, size, player) {
+      const opp = player === 'X' ? 'O' : 'X';
+      function minimax(b, d, max, a = -Infinity, be = Infinity) {
+        const w = checkWinner(b, size);
+        if (w === player) return 10 - d;
+        if (w === opp) return d - 10;
+        if (b.every(c => c)) return 0;
+        if (size === 4 && d > 6) return 0;
+        const empty = b.map((c, i) => c === null ? i : null).filter(i => i !== null);
+        if (max) {
+          let m = -Infinity;
+          for (const i of empty) {
+            const nb = [...b]; nb[i] = player;
+            m = Math.max(m, minimax(nb, d + 1, false, a, be));
+            a = Math.max(a, m);
+            if (be <= a) break;
+          }
+          return m;
+        } else {
+          let m = Infinity;
+          for (const i of empty) {
+            const nb = [...b]; nb[i] = opp;
+            m = Math.min(m, minimax(nb, d + 1, true, a, be));
+            be = Math.min(be, m);
+            if (be <= a) break;
+          }
+          return m;
+        }
+      }
+      const empty = board.map((c, i) => c === null ? i : null).filter(i => i !== null);
+      let best = -Infinity, move = empty[0];
+      for (const i of empty) {
+        const nb = [...board]; nb[i] = player;
+        const s = minimax(nb, 0, false);
+        if (s > best) { best = s; move = i; }
+      }
+      return move;
+    }
+
+    function App() {
+      const [size, setSize] = useState(3);
+      const [board, setBoard] = useState(() => Array(9).fill(null));
+      const [turn, setTurn] = useState('X');
+      const [vsAI, setVsAI] = useState(false);
+      const [matches, setMatches] = useState(() => {
+        try {
+          const d = localStorage.getItem('jogo-history');
+          return d ? JSON.parse(d) : [];
+        } catch { return []; }
+      });
+      const [showHistory, setShowHistory] = useState(false);
+      const addedRef = useRef(false);
+
+      const winner = checkWinner(board, size);
+      const draw = !winner && board.every(c => c);
+      const over = !!winner || draw;
+      const winLine = getWinningLine(board, size);
+
+      const restart = () => {
+        setBoard(Array(size * size).fill(null));
+        setTurn('X');
+      };
+
+      const changeSize = (s) => {
+        setSize(s);
+        setBoard(Array(s * s).fill(null));
+        setTurn('X');
+      };
+
+      const makeMove = (i) => {
+        if (board[i] || winner || draw) return;
+        const nb = [...board];
+        nb[i] = turn;
+        setBoard(nb);
+        setTurn(t => t === 'X' ? 'O' : 'X');
+      };
+
+      useEffect(() => {
+        if (!vsAI || turn !== 'O' || winner || draw) return;
+        const t = setTimeout(() => {
+          const m = getBestMove(board, size, 'O');
+          makeMove(m);
+        }, 400);
+        return () => clearTimeout(t);
+      }, [vsAI, turn, board, size, winner, draw]);
+
+      useEffect(() => {
+        if (!over) { addedRef.current = false; return; }
+        if (addedRef.current) return;
+        addedRef.current = true;
+        const m = {
+          boardSize: size,
+          vsAI,
+          result: winner ? (vsAI ? (winner === 'X' ? 'win' : 'loss') : 'win') : 'draw',
+          winner: winner || null,
+          date: new Date().toISOString()
+        };
+        setMatches(prev => {
+          const next = [...prev, m];
+          try { localStorage.setItem('jogo-history', JSON.stringify(next.slice(-50))); } catch {}
+          return next;
+        });
+      }, [over, winner, vsAI, size]);
+
+      return (
+        <div className="app">
+          <h1>Jogo da Velha</h1>
+          <div className="main">
+            <div className={`status ${winner ? 'winner' : ''}`}>
+              {winner ? `Vencedor: ${winner}` : draw ? 'Empate!' : `Vez de: ${turn}`}
+            </div>
+            <div className="options">
+              <label>
+                Tabuleiro:
+                <select value={size} onChange={e => changeSize(Number(e.target.value))} disabled={over}>
+                  <option value={3}>3×3</option>
+                  <option value={4}>4×4</option>
+                </select>
+              </label>
+              <label>
+                vs IA
+                <input type="checkbox" checked={vsAI} onChange={e => setVsAI(e.target.checked)} disabled={over} />
+              </label>
+            </div>
+            <button className="btn-restart" onClick={restart}>Nova partida</button>
+            <div className={`board size${size}`} style={{ gridTemplateColumns: `repeat(${size}, 1fr)` }}>
+              {board.map((v, i) => (
+                <button
+                  key={i}
+                  className={`cell ${v ? v.toLowerCase() : ''} ${winLine?.includes(i) ? 'win' : ''}`}
+                  onClick={() => makeMove(i)}
+                  disabled={!!v}
+                >{v}</button>
+              ))}
+            </div>
+          </div>
+          <button className="history-btn" onClick={() => setShowHistory(!showHistory)}>
+            Histórico ({matches.length})
+          </button>
+          {showHistory && (
+            <div style={{
+              position: 'fixed', bottom: 60, right: 20, width: 280, maxHeight: 300, overflow: 'auto',
+              background: '#1a1a24', border: '1px solid #2a2a3a', borderRadius: 12, padding: 8
+            }}>
+              {matches.length === 0 ? <p style={{ padding: 16, color: '#8b8b9a', textAlign: 'center' }}>Nenhuma partida</p> :
+                [...matches].reverse().map((m, i) => (
+                  <div key={i} style={{ padding: '8px 12px', fontSize: 14, borderBottom: '1px solid #2a2a3a' }}>
+                    {m.boardSize}×{m.boardSize} — {m.result === 'win' ? `Vitória ${m.winner}` : m.result === 'draw' ? 'Empate' : `Derrota`} {m.vsAI ? '(vs IA)' : ''}
+                  </div>
+                ))
+              }
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
